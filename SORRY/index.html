@@ -344,6 +344,18 @@
     @keyframes scanning { from { transform: translateY(0); } to { transform: translateY(66px); } }
 
     .hold-status { min-height: 26px; margin: 0; color: #af6075; font-weight: 900; }
+    .certificate-start {
+      margin-top: 12px;
+      padding: 10px 17px;
+      border: 1px solid #ed9caf;
+      border-radius: 14px;
+      color: #a34861;
+      background: #fff3f6;
+      cursor: pointer;
+      font-weight: 900;
+      transition: transform .2s ease, background .2s ease;
+    }
+    .certificate-start:hover { transform: translateY(-2px); background: #ffe8ee; }
     .certificate-screen { width: 100%; }
     .certificate {
       position: relative;
@@ -406,10 +418,11 @@
     .modal-hearts { position: absolute; inset: -15px 0 auto; display: flex; justify-content: space-around; pointer-events: none; font-size: 1.5rem; }
     .modal-title { margin: 0 0 13px; color: #c44e6d; font-family: var(--script); font-size: 2rem; font-weight: 400; }
     .media-frame { display: grid; min-height: 180px; overflow: hidden; place-items: center; border-radius: 18px; background: #38252d; }
-    .media-frame video { display: block; width: 100%; max-height: 52vh; background: #241820; }
+    .media-frame video, .media-frame iframe { display: block; width: 100%; height: min(52vh, 430px); min-height: 240px; border: 0; background: #241820; }
     .media-frame audio { width: 85%; }
     .tap-play { position: absolute; display: none; padding: 12px 18px; border: 0; border-radius: 30px; color: white; background: #e75b7c; font-weight: 900; cursor: pointer; }
-    .media-frame.failed .tap-play { display: block; }
+    .media-frame.youtube-ready .tap-play { display: block; }
+    .music-status { max-width: 220px; overflow: hidden; color: #a7546b; font-size: .68rem; font-weight: 800; letter-spacing: 0; text-overflow: ellipsis; text-transform: none; white-space: nowrap; }
     .visualizer { display: none; height: 110px; align-items: center; justify-content: center; gap: 7px; color: #fff; font-size: 2.4rem; }
     .visualizer span { width: 5px; height: 18px; border-radius: 8px; background: #ff9ab0; animation: beat-bars .75s ease-in-out infinite alternate; }
     .visualizer span:nth-child(2n) { animation-delay: .2s; }
@@ -458,6 +471,7 @@
         <span id="roundLabel">A little love game</span>
         <div class="topline-controls">
           <button class="music-toggle" id="musicToggle" type="button" aria-pressed="true" aria-label="Mute background music">♫ Music on</button>
+          <span class="music-status" id="musicStatus" aria-live="polite"></span>
           <span class="progress-track" aria-hidden="true"><span class="progress-fill" id="progressFill"></span></span>
         </div>
       </header>
@@ -519,6 +533,7 @@
           </button>
         </div>
         <p class="hold-status" id="holdStatus" aria-live="polite">Press &amp; hold for 3 seconds 💓</p>
+        <button class="certificate-start" id="certificateStartButton" type="button" aria-label="Skip fingerprint and start certificate">Start ❤️</button>
       </section>
 
       <section class="screen certificate-screen" id="certificateScreen" aria-label="Marriage certificate">
@@ -556,10 +571,11 @@
       <div class="modal-hearts" aria-hidden="true"><span>💕</span><span>💖</span><span>💗</span></div>
       <h2 class="modal-title" id="modalTitle">A little something for you 💌</h2>
       <div class="media-frame" id="mediaFrame">
+        <iframe id="finalYouTube" title="Our special video" allow="autoplay; encrypted-media; picture-in-picture; web-share" allowfullscreen referrerpolicy="strict-origin-when-cross-origin" hidden></iframe>
         <video id="finalVideo" playsinline controls preload="metadata" hidden></video>
         <div class="visualizer" id="visualizer" aria-hidden="true">💓<span></span><span></span><span></span><span></span><span></span></div>
         <audio id="finalAudio" controls preload="metadata" hidden></audio>
-        <button class="tap-play" id="tapPlay">Tap to play ▶️</button>
+        <button class="tap-play" id="tapPlay">Tap to hear it 🔊</button>
       </div>
       <p class="love-note">I love you ❤️ — Sorry again, bhondu 🙈</p>
       <button class="btn replay" id="replayButton">Replay 🔁</button>
@@ -577,6 +593,7 @@
       audioFile: "final.mp3",
       couplePhotoFile: "couple.jpg",
       backgroundMusicFile: "background.mp3",
+      finalYouTubeId: "w8gnsDL6DKw",
       mediaType: "video",
       noButtonTexts: ["Pakka kar dena? 🥺", "Soch lo na 🤨", "Ek baar aur soch lo 😌", "Pls maan jao 🙈"],
       certificateDelay: 4000
@@ -597,19 +614,25 @@
     let confettiPieces = [];
     let musicEnabled = true;
     let gameStarted = false;
+    let certificateShown = false;
 
     async function startRomanticMusic() {
       if (!musicEnabled) return;
       const track = document.getElementById("backgroundTrack");
+      const musicStatus = document.getElementById("musicStatus");
       try {
         await track.play();
         const button = document.getElementById("musicToggle");
         button.textContent = "♫ Music on";
         button.setAttribute("aria-label", "Mute background music");
+        button.title = "Background song is playing";
+        musicStatus.textContent = "";
       } catch (error) {
         const button = document.getElementById("musicToggle");
-        button.textContent = "♫ Add background.mp3";
-        button.setAttribute("aria-label", "Place a licensed MP3 beside index.html as background.mp3");
+        button.textContent = "♫ Music unavailable";
+        button.setAttribute("aria-label", "Background song could not play");
+        button.title = "Check that background.mp3 is deployed beside index.html";
+        musicStatus.textContent = "background.mp3 not found";
         console.error("Background MP3 could not be played:", error);
       }
     }
@@ -618,8 +641,6 @@
       const track = document.getElementById("backgroundTrack");
       track.pause();
       if (track.readyState > 0) track.currentTime = 0;
-      document.getElementById("backgroundTrackSource").removeAttribute("src");
-      track.load();
     }
 
     function toggleMusic() {
@@ -634,6 +655,15 @@
         stopRomanticMusic();
       }
     }
+
+    document.getElementById("backgroundTrack").addEventListener("error", () => {
+      if (!gameStarted) return;
+      const button = document.getElementById("musicToggle");
+      button.textContent = "♫ Music unavailable";
+      button.setAttribute("aria-label", "Background song could not load");
+      button.title = "Check that background.mp3 is deployed beside index.html";
+      document.getElementById("musicStatus").textContent = "background.mp3 not found";
+    });
 
     function showScreen(id, round) {
       screens.forEach((screen) => {
@@ -809,7 +839,7 @@
 
     function startHold(event) {
       event.preventDefault();
-      if (holdTimer || document.getElementById("certificateScreen").classList.contains("active")) return;
+      if (holdTimer || certificateShown) return;
       holdStarted = Date.now();
       document.getElementById("thumbButton").classList.add("holding");
       document.getElementById("thumbWrap").classList.add("holding");
@@ -818,17 +848,23 @@
         const progress = Math.min(1, (Date.now() - holdStarted) / 3000);
         updateHoldProgress(progress);
         if (progress >= 1) {
-          clearInterval(holdTimer);
-          holdTimer = null;
-          document.getElementById("thumbButton").classList.remove("holding");
-          document.getElementById("thumbWrap").classList.remove("holding");
-          document.getElementById("holdStatus").textContent = "Thumbprint saved ❤️";
-          revealCertificate();
+          finishThumbScan();
         }
       }, 30);
     }
 
+    function finishThumbScan() {
+      if (holdTimer) clearInterval(holdTimer);
+      holdTimer = null;
+      document.getElementById("thumbButton").classList.remove("holding");
+      document.getElementById("thumbWrap").classList.remove("holding");
+      document.getElementById("holdStatus").textContent = "Thumbprint saved ❤️";
+      revealCertificate();
+    }
+
     function revealCertificate() {
+      if (certificateShown) return;
+      certificateShown = true;
       document.getElementById("gameCard").classList.add("screen-flash");
       document.getElementById("myNameOnCert").textContent = CONFIG.myName;
       document.getElementById("herNameOnCert").textContent = CONFIG.herName;
@@ -847,6 +883,20 @@
       const modal = document.getElementById("videoModal");
       const frame = document.getElementById("mediaFrame");
       const isAudio = CONFIG.mediaType.toLowerCase() === "audio";
+      if (CONFIG.finalYouTubeId && !isAudio) {
+        const youtube = document.getElementById("finalYouTube");
+        const autoplayUrl = new URL(`https://www.youtube-nocookie.com/embed/${encodeURIComponent(CONFIG.finalYouTubeId)}`);
+        autoplayUrl.searchParams.set("autoplay", "1");
+        autoplayUrl.searchParams.set("mute", "1");
+        autoplayUrl.searchParams.set("playsinline", "1");
+        autoplayUrl.searchParams.set("controls", "1");
+        autoplayUrl.searchParams.set("rel", "0");
+        youtube.src = autoplayUrl.href;
+        youtube.hidden = false;
+        frame.classList.add("youtube-ready");
+        modal.classList.remove("audio-mode");
+        return;
+      }
       const media = document.getElementById(isAudio ? "finalAudio" : "finalVideo");
       media.hidden = false;
       media.src = isAudio ? CONFIG.audioFile : CONFIG.videoFile;
@@ -862,6 +912,7 @@
     function resetGame() {
       if (holdTimer) clearInterval(holdTimer);
       holdTimer = null;
+      certificateShown = false;
       noEscapes = 0;
       restoreNoButton();
       noButton.textContent = "Nahi 😒";
@@ -883,7 +934,11 @@
         media.load();
         media.hidden = true;
       });
+      const youtube = document.getElementById("finalYouTube");
+      youtube.src = "";
+      youtube.hidden = true;
       document.getElementById("mediaFrame").classList.remove("failed");
+      document.getElementById("mediaFrame").classList.remove("youtube-ready");
       document.getElementById("videoModal").classList.remove("open", "audio-mode");
       gameStarted = false;
       stopRomanticMusic();
@@ -911,18 +966,27 @@
     document.getElementById("meChoice").addEventListener("click", chooseMe);
     document.getElementById("sweetChoice").addEventListener("click", chooseSweet);
     document.getElementById("thumbButton").addEventListener("pointerdown", startHold);
+    document.getElementById("certificateStartButton").addEventListener("click", finishThumbScan);
     window.addEventListener("pointerup", resetHold);
     window.addEventListener("pointercancel", resetHold);
     document.getElementById("tapPlay").addEventListener("click", () => {
+      if (CONFIG.finalYouTubeId && CONFIG.mediaType.toLowerCase() !== "audio") {
+        const youtube = document.getElementById("finalYouTube");
+        const soundUrl = new URL(`https://www.youtube-nocookie.com/embed/${encodeURIComponent(CONFIG.finalYouTubeId)}`);
+        soundUrl.searchParams.set("autoplay", "1");
+        soundUrl.searchParams.set("playsinline", "1");
+        soundUrl.searchParams.set("controls", "1");
+        soundUrl.searchParams.set("rel", "0");
+        youtube.src = soundUrl.href;
+        document.getElementById("mediaFrame").classList.remove("youtube-ready");
+        return;
+      }
       const media = CONFIG.mediaType.toLowerCase() === "audio" ? document.getElementById("finalAudio") : document.getElementById("finalVideo");
       media.play().then(() => document.getElementById("mediaFrame").classList.remove("failed")).catch(() => document.getElementById("mediaFrame").classList.add("failed"));
     });
     document.getElementById("replayButton").addEventListener("click", resetGame);
     document.getElementById("couplePhoto").src = CONFIG.couplePhotoFile;
-    document.getElementById("backgroundTrackSource").src = new URL(
-      CONFIG.backgroundMusicFile.split("/").map(encodeURIComponent).join("/"),
-      document.baseURI
-    ).href;
+    document.getElementById("backgroundTrackSource").src = CONFIG.backgroundMusicFile;
     photo.src = CONFIG.photoFile;
     photo.addEventListener("error", () => {
       photo.hidden = true;
